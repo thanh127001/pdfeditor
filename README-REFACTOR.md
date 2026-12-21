@@ -1,9 +1,26 @@
-# PDF Editor static modular refactor
+# PDF Editor
 
-Run `python -m http.server 8000` from repository root, open `http://localhost:8000/`. CDN libraries need Internet. No backend or database.
+A static browser-based PDF editor. It runs directly from source; no bundler, build step, Node.js runtime on the hosting server, or generated distribution folder is required.
 
-This is an **incremental OOP refactor**. The original handlers remain in `core/EditorRuntime.js` as a compatibility adapter, so existing behavior is retained. Tool, UI, and command classes have been separated as modules but **are not yet wired to replace the original implementations**. Do not consider this a fully completed OOP migration.
+## Run locally
 
-`PdfEditor.js` is the application root; `EventBus`, `EditorState`, `ToolManager`, `PageManager`, and `ToolSettingsManager` provide the architecture for further extraction. Image defaults remain fixed.
+Serve the repository root over HTTP (ES modules do not run reliably from `file://`):
 
-Before production: test PDF import, page selection, each drawing tool, undo, drag/drop, and flatten export in a browser.
+```bash
+python -m http.server 8000
+```
+
+Open `http://localhost:8000/`. Bootstrap, Bootstrap Icons, PDF.js, and pdf-lib are loaded from their existing CDN URLs, so an Internet connection is required.
+
+## Source layout
+
+- `index.html`: application markup and external library references.
+- `js/app.js`: application entry point and the small runtime adapters used by the existing editor.
+- `js/core.js`: existing editor runtime and UI behavior.
+- `js/pdf-operations.js`: PDF import, rendering, page-size, and export engine.
+
+The entry point imports only two local JavaScript modules. The previous OOP scaffolding consisted mostly of thin classes that were not wired into the actual editor runtime; the runtime adapters required by the existing implementation are now kept in the entry point instead of loading those classes as separate browser modules.
+
+## Browser requests
+
+The application itself loads three local JavaScript files: `app.js`, `core.js`, and `pdf-operations.js`. CDN requests for Bootstrap, Bootstrap Icons, PDF.js, and pdf-lib remain separate. The small application-specific CSS rules remain inline in `index.html` to avoid an additional stylesheet request.

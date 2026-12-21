@@ -1,1 +1,0 @@
-export class MovePageCommand {constructor(execute,undo){this.apply=execute;this.revert=undo;}execute(){this.apply();}undo(){this.revert();}}
