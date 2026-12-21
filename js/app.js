@@ -109,7 +109,23 @@ class PdfEditor {
 
     this.commandManager = {
       limit: 100,
-      history: new Map()
+      history: new Map(),
+      execute: (scope, command) => {
+        command.execute();
+        const history = this.commandManager.history.get(scope) || [];
+        history.push(command);
+        if (history.length > this.commandManager.limit) history.shift();
+        this.commandManager.history.set(scope, history);
+        this.events.emit("history:changed", { scope, canUndo: true });
+      },
+      undo: scope => {
+        const history = this.commandManager.history.get(scope) || [];
+        const command = history.pop();
+        if (command) {
+          command.undo();
+          this.events.emit("history:changed", { scope, canUndo: history.length > 0 });
+        }
+      }
     };
   }
 
