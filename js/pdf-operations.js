@@ -93,17 +93,27 @@ export const PdfEngine = (() => {
       }
       if (overlays[exportIndex]) {
         const png = await output.embedPng(overlays[exportIndex]);
-        const {width: W, height: H} = exportedPage.getSize();
+
+        // PDF.js renders the visible CropBox, which may be smaller than or
+        // offset from the MediaBox. Place the annotation overlay in that same
+        // visible page area instead of assuming the page starts at (0, 0).
+        const cropBox = exportedPage.getCropBox();
+        const {x, y, width: W, height: H} = cropBox;
         const rotation = ((baseRotation + (item.rotation || 0)) % 360 + 360) % 360;
         const portrait = rotation % 180 === 0;
         const visualW = portrait ? W : H, visualH = portrait ? H : W;
         const positions = {
-          0:   {x:0, y:0},
-          90:  {x:W, y:0},
-          180: {x:W, y:H},
-          270: {x:0, y:H}
+          0:   {x, y},
+          90:  {x: x + W, y},
+          180: {x: x + W, y: y + H},
+          270: {x, y: y + H}
         };
-        exportedPage.drawImage(png, {...positions[rotation], width:visualW, height:visualH, rotate:lib.degrees(rotation)});
+        exportedPage.drawImage(png, {
+          ...positions[rotation],
+          width: visualW,
+          height: visualH,
+          rotate: lib.degrees(rotation)
+        });
       }
     }
     return await output.save();
