@@ -538,8 +538,10 @@ export function initializeEditorRuntime(thisEditor, PdfEngine) {
       rotateBox(item);
       if (item.type === 'Line') {
         // Preserve which transformed corner is each endpoint.
-        item.reverseX = !item.reverseY;
-        item.reverseY = !item.reverseX;
+        const reverseX = item.reverseX;
+        const reverseY = item.reverseY;
+        item.reverseX = !reverseY;
+        item.reverseY = reverseX;
       } else {
         item.angle = ((Number(item.angle) || 0) + 90) % 360;
       }
