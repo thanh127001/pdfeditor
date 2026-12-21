@@ -508,9 +508,52 @@ export function initializeEditorRuntime(thisEditor, PdfEngine) {
     if (isDetails()) renderDetails();
   }
   $('deleteSelected').addEventListener('click', () => deletePagesById(new Set(selected)));
+  // Rotate annotation geometry clockwise with the page. Annotation positions
+  // are percentages of the page's current visual bounds, so a quarter-turn
+  // swaps the axes and dimensions as well as moving the objects.
+  function rotatePageAnnotationsClockwise(page) {
+    const rotatePoint = point => ({ x: 100 - point.y, y: point.x });
+    const rotateBox = item => {
+      const { x, y, width, height } = item;
+      item.x = 100 - (y + height);
+      item.y = x;
+      item.width = height;
+      item.height = width;
+    };
+
+    for (const collection of [page.highlights, page.texts, page.images]) {
+      for (const item of collection || []) {
+        rotateBox(item);
+        item.angle = ((Number(item.angle) || 0) + 90) % 360;
+      }
+    }
+
+    for (const item of page.shapes || []) {
+      if (item.type === 'Draw') {
+        item.points = (item.points || []).map(rotatePoint);
+        if (item.points.length) Object.assign(item, drawBounds(item.points));
+        continue;
+      }
+
+      rotateBox(item);
+      if (item.type === 'Line') {
+        // Preserve which transformed corner is each endpoint.
+        item.reverseX = !item.reverseY;
+        item.reverseY = !item.reverseX;
+      } else {
+        item.angle = ((Number(item.angle) || 0) + 90) % 360;
+      }
+    }
+  }
+
   function rotatePages(ids) {
     if (!ids.size || busy) return;
-    pages.forEach(p => { if (ids.has(p.id)) { recordPageEdit(p); p.rotation = (p.rotation + 90) % 360; } });
+    pages.forEach(p => {
+      if (!ids.has(p.id)) return;
+      recordPageEdit(p);
+      rotatePageAnnotationsClockwise(p);
+      p.rotation = (p.rotation + 90) % 360;
+    });
     renderList();
     if (isDetails()) renderDetails();
   }
