@@ -511,14 +511,22 @@ export function initializeEditorRuntime(thisEditor, PdfEngine) {
   // Rotate annotation geometry clockwise with the page. Annotation positions
   // are percentages of the page's current visual bounds, so a quarter-turn
   // swaps the axes and dimensions as well as moving the objects.
-  function rotatePageAnnotationsClockwise(page) {
+  function rotatePageAnnotationsClockwise(page, pageSize) {
     const rotatePoint = point => ({ x: 100 - point.y, y: point.x });
     const rotateBox = item => {
-      const { x, y, width, height } = item;
-      item.x = 100 - (y + height);
-      item.y = x;
-      item.width = height;
-      item.height = width;
+      // Keep the object's physical width/height. The page axes exchange
+      // dimensions on a quarter-turn, so percentage dimensions must be
+      // converted using the page's actual aspect ratio.
+      const centerX = item.x + item.width / 2;
+      const centerY = item.y + item.height / 2;
+      const width = item.width * pageSize.width / pageSize.height;
+      const height = item.height * pageSize.height / pageSize.width;
+      const nextCenterX = 100 - centerY;
+      const nextCenterY = centerX;
+      item.width = width;
+      item.height = height;
+      item.x = nextCenterX - width / 2;
+      item.y = nextCenterY - height / 2;
     };
 
     for (const collection of [page.highlights, page.texts, page.images]) {
@@ -542,26 +550,35 @@ export function initializeEditorRuntime(thisEditor, PdfEngine) {
         const reverseY = item.reverseY;
         item.reverseX = !reverseY;
         item.reverseY = reverseX;
-      } else {
-        item.angle = ((Number(item.angle) || 0) + 90) % 360;
       }
+      item.angle = ((Number(item.angle) || 0) + 90) % 360;
     }
   }
 
-  function rotatePages(ids) {
+  async function rotatePages(ids) {
     if (!ids.size || busy) return;
-    pages.forEach(p => {
-      if (!ids.has(p.id)) return;
-      recordPageEdit(p);
-      rotatePageAnnotationsClockwise(p);
-      p.rotation = (p.rotation + 90) % 360;
-    });
-    renderList();
-    if (isDetails()) renderDetails();
+    setBusy(true);
+    try {
+      for (const page of pages) {
+        if (!ids.has(page.id)) continue;
+        const pageSize = await PdfEngine.getPageSize(page);
+        recordPageEdit(page);
+        rotatePageAnnotationsClockwise(page, pageSize);
+        page.rotation = (page.rotation + 90) % 360;
+      }
+      renderList();
+      if (isDetails()) renderDetails();
+    } catch (error) {
+      console.error(error);
+      status(`Unable to rotate page: ${error.message}`);
+      alert(`Unable to rotate page: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
   }
-  $('rotateSelected').addEventListener('click', () => rotatePages(selected));
+  $('rotateSelected').addEventListener('click', () => { void rotatePages(new Set(selected)); });
   $('rotateDetails').addEventListener('click', () => {
-    if (indexOf(detailsId) >= 0) rotatePages(new Set([detailsId]));
+    if (indexOf(detailsId) >= 0) { void rotatePages(new Set([detailsId])); }
   });
   function move(delta) {
     if (selected.size !== 1 || busy) return;
